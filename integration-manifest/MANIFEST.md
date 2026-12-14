@@ -49,10 +49,11 @@ applying 1010-1100 shows only CachyOS's own `tag-release.sh`, which is not kerne
 | PKGBUILD: AutoFDO / Propeller | linux-cachyos | Excluded | needs per-machine profiles; not reproducible in public CI |
 | CachyOS config symbols not in this tree (`SCHED_POC_SELECTOR`, `MIN_BASE_SLICE_NS`, `SENSORS_APPLESMC_T2`, `SATA_INIC162X`) | linux-cachyos `config` | Superseded | Kconfig drops them in CachyOS's build too |
 
-## 2. linux-tkg (Frogging-Family/linux-tkg `52d90603103a…`)
+## 2. linux-tkg (Frogging-Family/linux-tkg `7b11db224977…`; patches imported at `52d90603103a…`, unchanged since)
 
 | Item | Status | Notes |
 |---|---|---|
+| PKGBUILD: `vdso_install` with the LLVM flags (tkg 7b11db2) | Integrated | headers package installs the vDSO with the same Clang/LLVM settings as the build |
 | clear-patches #1 PCI PME wakeups timeout | Integrated (2010) | Arjan van de Ven |
 | clear-patches #2 TCP memory tuning | Integrated (2020) | |
 | clear-patches #3 rwsem spin faster | Excluded | busy spinning without `cpu_relax()`: power and SMT cost |

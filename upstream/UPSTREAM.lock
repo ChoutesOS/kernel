@@ -6,7 +6,7 @@ linux-mirror   https://github.com/gregkh/linux.git                              
 cachyos-linux  https://github.com/CachyOS/linux.git                               cachyos-7.3.8-1  6cbeb8c5e34e49a3b4c59e9c9e80cc45d7e0d5a7  GPL-2.0-only  source of kernel/patches/7.3/10xx
 cachyos-pkg    https://github.com/CachyOS/linux-cachyos.git                       master           5f922635992f7f31b954f0f4b48eb0fb0a52f650  GPL-3.0       base config, PKGBUILD logic
 cachyos-patches https://github.com/CachyOS/kernel-patches.git                     master           7bde5ca560b9d246588623ff5db74a17dd74743d  GPL-2.0-only  misc/dkms-clang, nvidia patches
-linux-tkg      https://github.com/Frogging-Family/linux-tkg.git                   master           52d90603103aacbb667a8143576624a8fe9379bf  GPL-2.0-only  source of kernel/patches/7.3/20xx
+linux-tkg      https://github.com/Frogging-Family/linux-tkg.git                   master           7b11db22497784696a835178a6719074052abf86  GPL-2.0-only  source of kernel/patches/7.3/20xx (imported at 52d90603; its 7.3 patches are unchanged at this commit, which only adds LLVM flags to vdso_install, taken into PKGBUILD)
 nvidia-all     https://github.com/Frogging-Family/nvidia-all.git                  master           00d888d1809f400f2ba24e81a5b0f3a90721e99f  see repo (packaging scripts); NVIDIA driver under NVIDIA license  NVIDIA packaging
 # CachyOS topic branch heads used to split cachyos-7.3.8-1 into kernel/patches/7.3/1010-1100:
 #   7.3/cachy 97a8b197  7.3/sched 1d1df753  7.3/bbr3 a52f724c  7.3/fixes b5c53f72  7.3/hdmi 610d8a3d

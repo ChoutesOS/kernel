@@ -174,7 +174,7 @@ _package-headers() {
       < <(find rust -type f -name 'generated_*.rs' -print0)
   fi
 
-  make INSTALL_MOD_PATH="$pkgdir/usr" vdso_install link=
+  make "${BUILD_FLAGS[@]}" INSTALL_MOD_PATH="$pkgdir/usr" vdso_install link=  # LLVM flags as in linux-tkg 7b11db2
 
   local a; for a in "$builddir"/arch/*/; do [[ $a = */x86/ ]] || rm -r "$a"; done
   rm -rf "$builddir/Documentation"
