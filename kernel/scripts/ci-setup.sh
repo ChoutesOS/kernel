@@ -26,3 +26,6 @@ if [ -d /ccache ]; then
   sed -i 's/^BUILDENV=(\(.*\)!ccache/BUILDENV=(\1ccache/' /etc/makepkg.conf
   grep '^BUILDENV' /etc/makepkg.conf
 fi
+
+# Packages built by CI name the ChoutesOS project as their packager.
+sed -i 's/^#\?PACKAGER=.*/PACKAGER="ChoutesOS <admin@choutes.com>"/' /etc/makepkg.conf

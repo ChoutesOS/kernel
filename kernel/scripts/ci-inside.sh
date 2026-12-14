@@ -14,7 +14,7 @@ mkdir -p "$OUT" && chown builder "$OUT"
 sudo -u builder bash -euo pipefail <<EOS
 export HOME=/home/builder SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-}" $CCACHE_ENV
 [ -z "${CCACHE_ENV}" ] || ccache -z >/dev/null
-gpg --batch --locate-keys torvalds@kernel.org gregkh@kernel.org
+"$ROOT/kernel/scripts/fetch-kernel-keys.sh"
 cd "$ROOT"
 BUILDDIR="$WORK" PKGDEST="$OUT" SRCDEST="$WORK/srcdest" _keep_signing_key=yes makepkg --noconfirm --nodeps --holdver
 [ -z "${CCACHE_ENV}" ] || ccache -s

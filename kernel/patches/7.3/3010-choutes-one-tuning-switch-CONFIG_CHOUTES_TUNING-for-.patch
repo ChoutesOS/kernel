@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Choutes Project <348852249+Choutes-Project@users.noreply.github.com>
+From: ChoutesOS <admin@choutes.com>
 Date: Sun, 13 Dec 2026 08:49:36 +0000
 Subject: [PATCH 19/19] choutes: one tuning switch (CONFIG_CHOUTES_TUNING) for
  the linux-tkg tweaks

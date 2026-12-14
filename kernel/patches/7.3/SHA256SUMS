@@ -26,4 +26,4 @@ dc5e4f007d6143b5bac6a2014fd32b25a1196e2d77a31347eb108024f2ec19ec  2130-tkg-ZEN-I
 974c23446644d5ed84e5ee1ab5736544aa9f2d4a10c1213379a066304214624b  2150-tkg-Revert-cpufreq-Avoid-configuring-old-governors-as-de.patch
 217618c0e224ea66af510a6a1692816d0bda394620d01d933b598e78a3f6991d  2160-tkg-arch-Kconfig-Default-to-maximum-amount-of-ASLR-bits.patch
 93c879468822ef55880cedba5df84b3f85b6f58d38529226d6a2cb4d62c09768  2170-tkg-ZEN-drm-amdgpu-pm-Allow-override-of-min_power_limit-.patch
-043a9974fd9717096f0fda52ef0e0e21de66148bcf6d26f2ef15b6deda26043a  3010-choutes-one-tuning-switch-CONFIG_CHOUTES_TUNING-for-.patch
+dca4bb2525ae7593acbbbcf4c3391cece2b874405fef2df97e7b82a0ec1daafc  3010-choutes-one-tuning-switch-CONFIG_CHOUTES_TUNING-for-.patch

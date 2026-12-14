@@ -12,7 +12,7 @@ DIRS="${1:?folders to compile}"
 
 sudo -u builder bash -euo pipefail <<EOS
 export HOME=/home/builder SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-}" $CCACHE_ENV
-gpg --batch --locate-keys torvalds@kernel.org gregkh@kernel.org
+"$ROOT/kernel/scripts/fetch-kernel-keys.sh"
 cd "$ROOT"
 BUILDDIR="$WORK" SRCDEST="$WORK/srcdest" makepkg --noconfirm --nodeps --holdver --nobuild
 cd "$WORK/linux-choutes/src/linux-7.3.8"

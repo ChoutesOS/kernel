@@ -1,5 +1,5 @@
 # Choutes Kernel: one universal kernel for ChoutesOS (Choutes Project).
-# Maintainer: Choutes Project <348852249+Choutes-Project@users.noreply.github.com>
+# Maintainer: ChoutesOS <admin@choutes.com>
 #
 # Linux stable + the CachyOS 7.3 patch set + selected linux-tkg patches + the Choutes tuning patch,
 # built once for generic x86-64 (no v2/v3/v4, no -march=native), with one scheduler (EEVDF and
