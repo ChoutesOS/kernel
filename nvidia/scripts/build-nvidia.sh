@@ -29,9 +29,11 @@ grep -v '^#' "$ROOT/nvidia/versions.conf" | while read -r series version kind _;
   W="$(mktemp -d)/nvidia-all"
   git clone -q https://github.com/Frogging-Family/nvidia-all.git "$W"
   git -C "$W" -c advice.detachedHead=false checkout -q "$NV_COMMIT"
-  if [ -d "$ROOT/nvidia/patches/$series" ]; then
+  # Choutes user patches for this series live in nvidia/patches/<series>xx (for example 580xx);
+  # nvidia-all reads them from nvidia<series>-all-userpatches.
+  if [ -d "$ROOT/nvidia/patches/${series}xx" ]; then
     mkdir -p "$W/nvidia${series}-all-userpatches"
-    for p in "$ROOT/nvidia/patches/$series"/*.patch; do cp "$p" "$W/nvidia${series}-all-userpatches/$(basename "${p%.patch}").mypatch"; done
+    for p in "$ROOT/nvidia/patches/${series}xx"/*.patch; do cp "$p" "$W/nvidia${series}-all-userpatches/$(basename "${p%.patch}").mypatch"; done
   fi
   cat >> "$W/customization.cfg" <<CFG
 
@@ -69,10 +71,19 @@ CFG
   [ -d "$W/logs" ] && tar -C "$W/logs" -czf "$OUT/nvidia-logs/nvidia-$series.tar.gz" .
   [ "$rc" = 0 ] || { echo "NVIDIA $version could not be built for $PKGBASE" >&2; exit 1; }
   # Each Choutes user patch must have been applied to the kernel modules of this kernel.
+  # nvidia-all logs a failed user patch but goes on, so read what patch(1) wrote for each one.
   for p in "$W/nvidia${series}-all-userpatches"/*.mypatch; do
     [ -e "$p" ] || continue
-    grep -q "Applying user patch $(basename "$p") on nvidia-closed-kernel-\|Applying user patch $(basename "$p") on nvidia-open" "$W/logs/prepare.log.txt" \
-      || { echo "FAIL  user patch $(basename "$p") was not applied" >&2; exit 1; }
+    out="$(awk -v name="$(basename "$p")" '
+      index($0, "[PATCH] Applying user patch " name " on nvidia-closed-kernel-") || index($0, "[PATCH] Applying user patch " name " on nvidia-open") { on = 1; seen = 1; next }
+      /^\[/ { on = 0 }
+      on { print }
+      END { if (!seen) print "NOT-LOGGED" }' "$W/logs/prepare.log.txt")"
+    if [ "$out" = NOT-LOGGED ] || ! grep -q '^patching file' <<<"$out" \
+       || grep -qiE 'FAILED|can.t find file|previously applied|malformed|No file to patch' <<<"$out"; then
+      echo "FAIL  user patch $(basename "$p") was not applied cleanly:" >&2; printf '%s\n' "$out" >&2; exit 1
+    fi
+    echo "ok    user patch $(basename "$p") applied"
   done
   # Every module must carry a signature of this kernel's build key.
   mod="$(ls "$dest/$PKGBASE"-nvidia-*.pkg.tar.zst | head -n 1)"

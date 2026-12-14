@@ -11,8 +11,9 @@ pinned in `upstream/UPSTREAM.lock`, by `nvidia/scripts/build-nvidia.sh`, against
 
 Options set for the Choutes build (in the generated `customization.cfg`): `_kerneloverride` to
 linux-choutes only, `_dsc_dp_fix=true` for the open modules (replaces CachyOS's DSC patch),
-the CachyOS 580 patches from `nvidia/patches/580xx` as nvidia-all user patches, and stop on any
-patch error. No `-march=native`.
+the CachyOS 580 UVM suspend fix from `nvidia/patches/580xx` as an nvidia-all user patch (the other
+two CachyOS 580 patches, atomic modeset and KDE hw cursor, are already in nvidia-all's own list),
+and stop on any patch error, user patches included. No `-march=native`.
 
 NVIDIA's binaries are downloaded by nvidia-all at build time from NVIDIA and are not stored in
 this repository. They remain under NVIDIA's license; built packages carry that license and are

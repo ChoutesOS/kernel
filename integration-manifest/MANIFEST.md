@@ -41,7 +41,7 @@ applying 1010-1100 shows only CachyOS's own `tag-release.sh`, which is not kerne
 | handheld (`misc/0001-handheld.patch`, 181 files) | kernel-patches | Excluded (candidate) | applies cleanly to this tree (dry run: offsets only). CachyOS ships it only in its separate handheld (deckify) kernel. It would go into this same single kernel once tested on handheld hardware; not tested here |
 | acpi-call (`misc/0001-acpi-call.patch`) | kernel-patches | Excluded (candidate) | deckify only in CachyOS; lets root call any ACPI method, which is a lockdown bypass; needs a decision |
 | CachyOS NVIDIA open patches (DSC tables, Bigscreen Beyond) | kernel-patches `misc/nvidia` | Superseded | nvidia-all `_dsc_dp_fix=true` applies the same fixes for 595+ |
-| CachyOS NVIDIA 580xx patches (atomic modeset default, KDE hw cursor, UVM suspend guard) | kernel-patches `misc/nvidia-580xx` | Adapted | applied as nvidia-all user patches (`nvidia/patches/580xx`) |
+| CachyOS NVIDIA 580xx patches (atomic modeset default, KDE hw cursor, UVM suspend guard) | kernel-patches `misc/nvidia-580xx` | Adapted | the atomic-modeset and KDE hw-cursor patches are byte-identical to ones nvidia-all already applies to the closed 580 modules, so only the UVM suspend guard is a Choutes user patch (`nvidia/patches/580xx`); the build fails if it does not apply cleanly |
 | PKGBUILD option: generic x86-64 level (`GENERIC_V1`) | linux-cachyos | Integrated | `GENERIC_CPU=y`, `X86_64_VERSION=1` |
 | PKGBUILD: native CPU forced when building 580xx | linux-cachyos | Excluded | breaks the generic baseline; the 580xx modules build fine against generic headers |
 | PKGBUILD: O3, 1000 Hz, full preempt, tickless full, THP always, BBR | linux-cachyos | Integrated | same values in `kernel/config/choutes.config` |
