@@ -117,4 +117,3 @@ applying 1010-1100 shows only CachyOS's own `tag-release.sh`, which is not kerne
 | `kernel/config/choutes.config` | New | generic x86-64 v1, EEVDF + sched_ext, 1000 Hz, Clang -O3 without LTO, Secure Boot keyrings, all initramfs compressions |
 | `choutes-kernel-keep` | New | previous good kernel stays bootable until the new one has run |
 | `choutes-secureboot` | New | MOK / sbctl signing, UKI, strict mode |
-| ChoutesOS tkg builds (`builds/`, `fragments/`, `scripts/`) | Kept | untouched; still build choutesos-modern and choutesos-lts until you decide to retire them |

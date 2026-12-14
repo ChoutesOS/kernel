@@ -32,13 +32,6 @@ this repository are GPL-2.0; NVIDIA drivers keep NVIDIA's license and are not st
 
 ---
 
-## Earlier kernels
-
-The earlier linux-tkg builds (`choutesos-modern` for x86-64-v3 and `choutesos-lts` 6.18, packaged as
-`linux-choutesproject` and `linux-choutesproject-lts`) are replaced by Choutes Kernel. Their build
-files were removed from this branch on 13 December 2026 and stay in the git history (commit
-607777d and earlier).
-
 ## License
 
 GPL-2.0, like linux-tkg and the Linux kernel. See [LICENSE](LICENSE).
