@@ -11,7 +11,10 @@ pacman -S --noconfirm --needed base-devel git sudo bc cpio gettext libelf pahole
   openssl clang llvm lld rust rust-bindgen rust-src libarchive curl kmod gnupg ccache \
   qemu-system-x86 busybox lz4 lzop bzip2 >/dev/null
 id builder >/dev/null 2>&1 || useradd -m builder
-echo "builder ALL=(ALL) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/builder
+# pacman for makepkg -s; sign-file because nvidia-all always signs its modules through sudo
+# (nvidia-all-config/run-root), even when the key is readable by the build user.
+echo "builder ALL=(ALL) NOPASSWD: /usr/bin/pacman, /usr/lib/modules/*/build/scripts/sign-file" > /etc/sudoers.d/builder
+chmod 440 /etc/sudoers.d/builder
 chown -R builder "$ROOT"
 WORK=/home/builder/work; install -d -o builder "$WORK"
 
