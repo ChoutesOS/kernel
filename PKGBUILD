@@ -140,7 +140,7 @@ _package() {
 
 _package-headers() {
   pkgdesc="Headers and scripts for building modules (DKMS) for the Choutes Kernel"
-  depends=(binutils glibc libelf libgcc openssl 'pahole>=1:1.32-2' xxhash zlib zstd clang llvm lld "$pkgbase")
+  depends=(binutils glibc libelf libgcc openssl 'pahole>=1:1.28' xxhash zlib zstd clang llvm lld "$pkgbase")
   provides=(LINUX-HEADERS)
 
   cd "$_srcname"
