@@ -1,0 +1,171 @@
+name: Choutes Kernel (unsigned build)
+
+# Builds linux-choutes, linux-choutes-headers, choutes-kernel-tools and the NVIDIA module packages,
+# boots the kernel in QEMU, and keeps everything as workflow artifacts for 14 days.
+# Nothing is published: no release, no tag, no upload to packages.choutes.com. The kernel's module
+# signing key is made during the build and deleted before the artifacts are uploaded.
+on:
+  push:
+    branches: [main]
+    paths: ["PKGBUILD", "kernel/**", "nvidia/**", "packaging/**", "secure-boot/**", "upstream/**", "SNAPSHOT", ".github/workflows/choutes-kernel.yml"]
+  pull_request:
+    paths: ["PKGBUILD", "kernel/**", "nvidia/**", "packaging/**", "secure-boot/**", "upstream/**"]
+  workflow_dispatch:
+    inputs:
+      nvidia:
+        description: "Build the NVIDIA packages"
+        type: choice
+        options: ["yes", "no"]
+        default: "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: choutes-kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  patches:
+    name: Patch series and config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checksums of the patch series
+        run: |
+          (cd kernel/patches/7.3 && sha256sum -c SHA256SUMS)
+          (cd nvidia/patches/580xx && sha256sum -c SHA256SUMS)
+      - name: Apply the series to the pinned stable tag
+        run: |
+          commit="$(awk '$1=="linux-mirror"{print $4}' upstream/UPSTREAM.lock)"
+          git init -q /tmp/linux && cd /tmp/linux
+          git fetch -q --depth 1 https://github.com/gregkh/linux.git "$commit"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$commit"
+          "$GITHUB_WORKSPACE/kernel/scripts/apply-patches.sh" /tmp/linux
+      - name: Committed config keeps every promise
+        run: kernel/scripts/verify-config.sh kernel/config/config.x86_64
+
+  # The free GitHub runner (4 CPUs) cannot compile this kernel in one 6-hour job, so the compile is
+  # spread over parallel jobs that only fill a compiler cache (ccache). See docs/ci.md.
+  compile:
+    needs: patches
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: net
+            dirs: >-
+              drivers/net/
+          - name: gpu
+            dirs: >-
+              drivers/gpu/
+          - name: part1
+            dirs: >-
+              drivers/block/ drivers/bus/ drivers/cpuidle/ drivers/cxl/ drivers/devfreq/ drivers/interconnect/ drivers/ipack/ drivers/macintosh/ drivers/mcb/ drivers/message/ drivers/ntb/ drivers/siox/ drivers/thermal/ drivers/tty/ drivers/vdpa/ drivers/vhost/ drivers/virt/ net/
+          - name: part2
+            dirs: >-
+              block/ crypto/ drivers/accel/ drivers/ata/ drivers/atm/ drivers/cpufreq/ drivers/hid/ drivers/hwtracing/ drivers/idle/ drivers/md/ drivers/memory/ drivers/mmc/ drivers/nvdimm/ drivers/opp/ drivers/pmdomain/ drivers/ras/ drivers/rpmsg/ drivers/soundwire/ drivers/spi/ drivers/staging/ drivers/ufs/ sound/ init/ io_uring/ ipc/
+          - name: part3
+            dirs: >-
+              drivers/acpi/ drivers/amba/ drivers/android/ drivers/auxdisplay/ drivers/char/ drivers/clk/ drivers/connector/ drivers/crypto/ drivers/dibs/ drivers/dma-buf/ drivers/dma/ drivers/gpib/ drivers/hv/ drivers/misc/ drivers/nvme/ drivers/pcmcia/ drivers/remoteproc/ drivers/soc/ drivers/thunderbolt/ drivers/uio/ drivers/virtio/ fs/ security/
+          - name: part4
+            dirs: >-
+              drivers/bcma/ drivers/bluetooth/ drivers/cdrom/ drivers/clocksource/ drivers/counter/ drivers/dpll/ drivers/gnss/ drivers/hwmon/ drivers/i3c/ drivers/iommu/ drivers/irqchip/ drivers/media/ drivers/memstick/ drivers/mtd/ drivers/nfc/ drivers/parport/ drivers/power/ drivers/ptp/ drivers/regulator/ drivers/resctrl/ drivers/rtc/ drivers/video/ drivers/w1/
+          - name: part5
+            dirs: >-
+              arch/x86/ arch/x86/lib/ arch/x86/pci/ arch/x86/power/ arch/x86/video/ drivers/accessibility/ drivers/cache/ drivers/dca/ drivers/extcon/ drivers/firmware/ drivers/fwctl/ drivers/hte/ drivers/hwspinlock/ drivers/i2c/ drivers/iio/ drivers/leds/ drivers/pci/ drivers/pinctrl/ drivers/platform/ drivers/pnp/ drivers/reset/ drivers/scsi/ drivers/slimbus/ drivers/ssb/ drivers/tee/ drivers/vfio/ drivers/xen/ mm/
+          - name: part6
+            dirs: >-
+              drivers/base/ drivers/dax/ drivers/edac/ drivers/firewire/ drivers/fpga/ drivers/gpio/ drivers/infiniband/ drivers/input/ drivers/mailbox/ drivers/mfd/ drivers/most/ drivers/mux/ drivers/nvmem/ drivers/perf/ drivers/phy/ drivers/powercap/ drivers/pps/ drivers/pwm/ drivers/target/ drivers/usb/ drivers/watchdog/ kernel/ lib/ virt/
+    name: Compile ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null
+          df -h /
+      - name: Compile into the cache
+        env:
+          DIRS: ${{ matrix.dirs }}
+        run: |
+          mkdir -p ccache
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          docker run --rm -e SOURCE_DATE_EPOCH -v "$PWD:/src" -v "$PWD/ccache:/ccache" archlinux:base-devel \
+            /src/kernel/scripts/ci-shard.sh "$DIRS"
+          sudo tar -C ccache -cf "ccache-${{ matrix.name }}.tar" .
+          ls -la "ccache-${{ matrix.name }}.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ccache-${{ matrix.name }}
+          path: ccache-${{ matrix.name }}.tar
+          retention-days: 1
+          compression-level: 0
+
+  build:
+    needs: [patches, compile]
+    # A compile job that failed only means fewer cache hits, so the build still runs.
+    if: ${{ !cancelled() && needs.patches.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null
+          df -h /
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ccache-*
+          path: ccache-parts
+          merge-multiple: true
+      - name: Merge the compiler caches
+        run: |
+          mkdir -p ccache
+          for t in ccache-parts/*.tar; do tar -C ccache -xf "$t" && rm -f "$t"; done
+          du -sh ccache; df -h /
+      - name: Build, boot test, NVIDIA
+        run: |
+          kvm=""; [ -e /dev/kvm ] && kvm="--device /dev/kvm"
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          docker run --rm $kvm -e SOURCE_DATE_EPOCH -v "$PWD:/src" -v "$PWD/ccache:/ccache" archlinux:base-devel \
+            /src/kernel/scripts/ci-inside.sh /src/out "${{ inputs.nvidia || 'yes' }}" yes
+          sudo rm -rf ccache
+      - name: Secure Boot test in OVMF (test keys only)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ovmf qemu-system-x86 sbsigntool systemd-ukify systemd-boot-efi
+          sudo chown -R "$USER" out
+          secure-boot/tests/ovmf-secureboot-test.sh out/sbtest out/sbtest/initramfs.zstd /tmp/ovmf
+          cp /tmp/ovmf/results.txt out/ovmf-results.txt
+          ! grep -q '^FAIL' out/ovmf-results.txt
+      - name: Checksums
+        run: cat out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choutes-kernel-unsigned
+          path: |
+            out/*.pkg.tar.zst
+            out/SHA256SUMS
+            out/config-linux-choutes
+            out/verify-config.txt
+            out/qemu-results.txt
+            out/qemu-logs.tar.gz
+            out/ovmf-results.txt
+            out/nvidia-versions.txt
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: choutes-kernel-logs
+          path: |
+            out/nvidia-logs
+            out/qemu-logs.tar.gz
+            out/verify-config.txt
+          if-no-files-found: ignore

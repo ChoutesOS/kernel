@@ -1,0 +1,15 @@
+# Rebuilds the initramfs when NVIDIA modules for the Choutes Kernel change, but only when the NVIDIA
+# modules are in the initramfs (early KMS); otherwise nothing runs.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/modules/*-choutes/extramodules/nvidia*
+Target = usr/lib/modules/*-choutes/updates/dkms/nvidia*
+
+[Action]
+Description = Updating the Choutes Kernel initramfs for NVIDIA early KMS...
+When = PostTransaction
+NeedsTargets
+Exec = /usr/lib/choutes-kernel/choutes-nvidia-initramfs

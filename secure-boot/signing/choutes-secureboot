@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# choutes-secureboot: Secure Boot for the Choutes Kernel on the user's own computer.
+#
+#   status                 what is on: Secure Boot, setup mode, shim/MOK, sbctl, lockdown, enforcement
+#   mok-setup [--enroll]   make this computer's Machine Owner Key (root-only, never leaves the computer),
+#                          set DKMS to sign with it; with --enroll, ask mokutil to enroll it and to trust
+#                          it for kernel modules (you confirm with a password in MokManager at next boot)
+#   sign [--mode shim|sbctl]  sign /boot/vmlinuz-linux-choutes (and -previous) for this computer
+#   uki [--out FILE]       build a signed unified kernel image (ukify) for linux-choutes
+#   strict on|off          require signed modules (module.sig_enforce=1) and lockdown=integrity, or not
+#   hook                   called by pacman after kernel upgrades; re-signs if signing is enabled
+#
+# Nothing here enrolls keys, changes firmware variables or the boot loader unless you run the
+# command that says so and confirm it. Settings: /etc/choutes-secureboot.conf
+set -euo pipefail
+CONF=/etc/choutes-secureboot.conf
+STATE=/var/lib/choutes-secureboot
+MOKDIR="$STATE/mok"
+PKG=linux-choutes
+MODE=""; SIGN_ON_UPGRADE=no; UKI_OUT=""; CMDLINE_FILE=/etc/kernel/cmdline
+[ -r "$CONF" ] && . "$CONF"
+
+die() { echo "choutes-secureboot: $*" >&2; exit 1; }
+say() { echo "choutes-secureboot: $*"; }
+need_root() { [ "$(id -u)" = 0 ] || die "run as root"; }
+confirm() {  # explicit typed yes; --yes on the command line only for scripted, user-run installs
+  [ "${ASSUME_YES:-no}" = yes ] && return 0
+  local a; read -r -p "$1 Type yes to continue: " a; [ "$a" = yes ]
+}
+efivar_byte() {  # last byte of an EFI variable (0/1), or empty
+  local f; f="$(ls /sys/firmware/efi/efivars/$1-* 2>/dev/null | head -n 1)"
+  [ -n "$f" ] && od -An -t u1 -j 4 -N 1 "$f" | tr -d ' '
+}
+
+cmd_status() {
+  [ -d /sys/firmware/efi ] || { echo "Firmware: legacy BIOS (no Secure Boot)"; return 0; }
+  local sb sm
+  sb="$(efivar_byte SecureBoot)"; sm="$(efivar_byte SetupMode)"
+  echo "Secure Boot:      $([ "$sb" = 1 ] && echo enabled || echo disabled)"
+  echo "Setup mode:       $([ "$sm" = 1 ] && echo "yes (keys can be enrolled)" || echo no)"
+  echo "Kernel:           $(uname -r)"
+  echo "Lockdown:         $(cat /sys/kernel/security/lockdown 2>/dev/null || echo unknown)"
+  echo "Module enforcing: $(cat /sys/module/module/parameters/sig_enforce 2>/dev/null || echo unknown)"
+  if command -v mokutil >/dev/null; then
+    echo "shim/MOK:         $(mokutil --sb-state 2>/dev/null | head -n 1)"
+    echo "MOK keys:         $(mokutil --list-enrolled 2>/dev/null | grep -c 'Subject:' || true) enrolled"
+  fi
+  [ -s "$MOKDIR/MOK.der" ] && echo "This computer's MOK: $(openssl x509 -inform DER -in "$MOKDIR/MOK.der" -noout -subject -enddate | tr '\n' ' ')"
+  command -v sbctl >/dev/null && { echo "sbctl:"; sbctl status 2>/dev/null | sed 's/^/  /'; }
+  if command -v keyctl >/dev/null; then
+    echo "Keys trusted for modules:"
+    for k in %:.builtin_trusted_keys %:.secondary_trusted_keys %:.machine; do
+      keyctl show "$k" 2>/dev/null | tail -n +2 | sed "s/^/  $k /" || true
+    done
+  fi
+  echo "Signing mode:     ${MODE:-not set} (sign on upgrade: $SIGN_ON_UPGRADE)"
+}
+
+cmd_mok_setup() {
+  need_root
+  local enroll=no; [ "${1:-}" = "--enroll" ] && enroll=yes
+  install -d -m700 "$MOKDIR"
+  if [ ! -s "$MOKDIR/MOK.priv" ]; then
+    say "making this computer's Machine Owner Key in $MOKDIR (root-only)"
+    ( umask 077
+      openssl req -new -x509 -newkey rsa:2048 -sha256 -days 36500 -nodes -utf8 \
+        -subj "/CN=ChoutesOS MOK $(cat /etc/hostname 2>/dev/null || hostname)/" \
+        -addext "extendedKeyUsage=codeSigning,1.3.6.1.4.1.2312.16.1.2" \
+        -keyout "$MOKDIR/MOK.priv" -outform DER -out "$MOKDIR/MOK.der" 2>/dev/null
+      openssl x509 -inform DER -in "$MOKDIR/MOK.der" -out "$MOKDIR/MOK.pem" )
+  else
+    say "the Machine Owner Key already exists; keeping it"
+  fi
+  chmod 600 "$MOKDIR/MOK.priv"
+  install -Dm644 /usr/share/choutes-kernel/dkms/choutes-mok.conf /etc/dkms/framework.conf.d/choutes-mok.conf
+  say "DKMS now signs modules with this key (/etc/dkms/framework.conf.d/choutes-mok.conf)"
+  if [ "$enroll" = yes ]; then
+    command -v mokutil >/dev/null || die "mokutil is not installed"
+    confirm "This asks shim to enroll this computer's key and to trust MOK keys for kernel modules. At the next boot MokManager asks for the password you set now." || die "not enrolled"
+    mokutil --import "$MOKDIR/MOK.der"
+    mokutil --trust-mok || say "note: this shim cannot trust MOK keys for modules (needs shim 15.6+); modules still load unless strict mode is on"
+    say "reboot and choose 'Enroll MOK' in MokManager to finish"
+  else
+    say "not enrolled. Run 'choutes-secureboot mok-setup --enroll' to enroll it with shim"
+  fi
+}
+
+sign_file() {  # $1 file, mode in $MODE
+  local f="$1"
+  [ -f "$f" ] || return 0
+  case "$MODE" in
+    shim)
+      [ -s "$MOKDIR/MOK.priv" ] || die "no MOK; run mok-setup first"
+      if sbverify --cert "$MOKDIR/MOK.pem" "$f" >/dev/null 2>&1; then say "already signed: $f"; return 0; fi
+      sbsign --key "$MOKDIR/MOK.priv" --cert "$MOKDIR/MOK.pem" --output "$f.signed" "$f" && mv -f "$f.signed" "$f"
+      say "signed with this computer's MOK: $f" ;;
+    sbctl)
+      command -v sbctl >/dev/null || die "sbctl is not installed"
+      sbctl sign -s "$f" ;;   # -s: sbctl re-signs it on every later upgrade (zz-sbctl.hook)
+    *) die "signing mode not set; use --mode shim or --mode sbctl" ;;
+  esac
+}
+
+cmd_sign() {
+  need_root
+  if [ "${1:-}" = "--mode" ]; then MODE="${2:?shim|sbctl}"
+    printf 'MODE=%s\nSIGN_ON_UPGRADE=yes\nUKI_OUT=%s\n' "$MODE" "$UKI_OUT" > "$CONF"; SIGN_ON_UPGRADE=yes
+    say "saved: mode $MODE, re-sign after each kernel upgrade"
+  fi
+  sign_file "/boot/vmlinuz-$PKG"
+  sign_file "/boot/vmlinuz-$PKG-previous"
+  [ -n "$UKI_OUT" ] && sign_file "$UKI_OUT"
+  return 0
+}
+
+cmd_uki() {
+  need_root
+  [ "${1:-}" = "--out" ] && UKI_OUT="${2:?file}"
+  [ -n "$UKI_OUT" ] || UKI_OUT="/efi/EFI/Linux/choutesos-$PKG.efi"
+  command -v ukify >/dev/null || die "ukify (systemd-ukify) is not installed"
+  [ -r "$CMDLINE_FILE" ] || die "write the kernel command line to $CMDLINE_FILE first"
+  install -d "$(dirname "$UKI_OUT")"
+  ukify build --linux "/boot/vmlinuz-$PKG" --initrd "/boot/initramfs-$PKG.img" \
+    --cmdline "@$CMDLINE_FILE" --os-release @/etc/os-release --output "$UKI_OUT"
+  [ -n "$MODE" ] && sign_file "$UKI_OUT"
+  grep -q '^UKI_OUT=' "$CONF" 2>/dev/null && sed -i "s|^UKI_OUT=.*|UKI_OUT=$UKI_OUT|" "$CONF" || echo "UKI_OUT=$UKI_OUT" >> "$CONF"
+  say "UKI: $UKI_OUT (add it to your boot manager yourself; nothing was changed there)"
+}
+
+cmd_strict() {
+  need_root
+  local f=/etc/default/grub
+  [ -f "$f" ] || die "only GRUB is handled here; add 'module.sig_enforce=1 lockdown=integrity' to your kernel command line yourself"
+  case "${1:-}" in
+    on)  confirm "Strict mode refuses unsigned or untrusted modules (DKMS modules must be signed with an enrolled MOK)." || die "unchanged"
+         cp -a "$f" "$f.choutes-backup"
+         grep -q 'module.sig_enforce=1' "$f" || sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&module.sig_enforce=1 lockdown=integrity /' "$f" ;;
+    off) cp -a "$f" "$f.choutes-backup"; sed -i 's/module.sig_enforce=1 //; s/lockdown=integrity //' "$f" ;;
+    *) die "usage: strict on|off" ;;
+  esac
+  grub-mkconfig -o /boot/grub/grub.cfg
+  say "strict mode ${1}; backup of the old file: $f.choutes-backup. Takes effect at next boot"
+}
+
+cmd_hook() {
+  [ "$SIGN_ON_UPGRADE" = yes ] || exit 0
+  [ "$MODE" = sbctl ] && exit 0      # sbctl's own hook signs files it knows
+  cmd_sign
+  [ -n "$UKI_OUT" ] && [ -f "$UKI_OUT" ] && cmd_uki --out "$UKI_OUT"
+  return 0
+}
+
+case "${1:-}" in
+  --yes) ASSUME_YES=yes; shift ;;
+esac
+c="${1:-status}"; shift || true
+case "$c" in
+  status) cmd_status ;; mok-setup) cmd_mok_setup "$@" ;; sign) cmd_sign "$@" ;; uki) cmd_uki "$@" ;;
+  strict) cmd_strict "$@" ;; hook) cmd_hook ;; -h|--help|help) sed -n 2,17p "$0" ;;
+  *) die "unknown command $c (see --help)" ;;
+esac

@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Choutes Project <348852249+Choutes-Project@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 08:49:36 +0000
+Subject: [PATCH 19/19] choutes: one tuning switch (CONFIG_CHOUTES_TUNING) for
+ the linux-tkg tweaks
+
+Merge of the linux-tkg "Zenify" tweaks into the CachyOS tuning:
+CachyOS (CONFIG_CACHY) already carries the same or newer versions of most
+Zenify changes (THP defrag, split lock mitigation, base slice, migration
+cost, nr_migrate, swap readahead, BFQ for single-queue disks), so
+CONFIG_ZENIFY is not added. The linux-tkg changes that CachyOS does not
+have are put behind one new option, CONFIG_CHOUTES_TUNING (depends on
+CACHY, default y), instead of being hard-coded:
+
+ - dm-crypt without read/write work queues (was CONFIG_ZENIFY)
+ - vfs_cache_pressure 50 (linux-tkg hard-codes it)
+ - sched_rt_runtime 0.98 s (linux-tkg hard-codes it)
+ - CFS bandwidth slice 3 ms (linux-tkg glitched-eevdf-additions)
+
+The version banner says CHOUTES instead of TKG.
+
+See integration-manifest/MANIFEST.md for every tweak that was kept,
+merged, superseded or left out, and why.
+---
+ drivers/md/dm-crypt.c |  2 +-
+ fs/dcache.c           |  4 ++++
+ init/Kconfig          | 17 +++++++++++++++++
+ init/Makefile         |  2 +-
+ kernel/sched/fair.c   |  4 ++++
+ kernel/sched/rt.c     |  4 ++++
+ 6 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/md/dm-crypt.c b/drivers/md/dm-crypt.c
+index 8f2beb1e9ca4..1f01b936fab7 100644
+--- a/drivers/md/dm-crypt.c
++++ b/drivers/md/dm-crypt.c
+@@ -3238,7 +3238,7 @@ static int crypt_ctr(struct dm_target *ti, unsigned int argc, char **argv)
+ 			goto bad;
+ 	}
+ 
+-#ifdef CONFIG_ZENIFY
++#ifdef CONFIG_CHOUTES_TUNING
+ 	set_bit(DM_CRYPT_NO_READ_WORKQUEUE, &cc->flags);
+ 	set_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags);
+ #endif
+diff --git a/fs/dcache.c b/fs/dcache.c
+index 0450fa252467..d99b88c1f583 100644
+--- a/fs/dcache.c
++++ b/fs/dcache.c
+@@ -75,7 +75,11 @@
+  * If no ancestor relationship:
+  * arbitrary, since it's serialized on rename_lock
+  */
++#ifdef CONFIG_CHOUTES_TUNING
+ static int sysctl_vfs_cache_pressure __read_mostly = 50;
++#else
++static int sysctl_vfs_cache_pressure __read_mostly = 100;
++#endif
+ static int sysctl_vfs_cache_pressure_denom __read_mostly = 100;
+ 
+ unsigned long vfs_pressure_ratio(unsigned long val)
+diff --git a/init/Kconfig b/init/Kconfig
+index 6909e37e35d8..3e0aa41bf199 100644
+--- a/init/Kconfig
++++ b/init/Kconfig
+@@ -227,6 +227,23 @@ config CACHY
+ 	bool "Kernel tweaks by CachyOS"
+ 	default y
+ 
++config CHOUTES_TUNING
++	bool "Choutes Kernel desktop and gaming tuning"
++	depends on CACHY
++	default y
++	help
++	  Extra defaults of Choutes Kernel (ChoutesOS) on top of the CachyOS
++	  tweaks (CONFIG_CACHY). They come from linux-tkg (Zen/Liquorix and
++	  XanMod tweaks) where CachyOS has no equivalent:
++
++	    dm-crypt read/write work queues......: on    -> off (lower latency)
++	    vfs_cache_pressure (sysctl default)..: 100   -> 50
++	    sched_rt_runtime_us (sysctl default).: 1 s   -> 0.98 s
++	    CFS bandwidth slice..................: 5 ms  -> 3 ms
++
++	  Every value can still be changed at run time (sysctl or dm-crypt
++	  options). Say Y.
++
+ config BROKEN
+ 	bool
+ 	help
+diff --git a/init/Makefile b/init/Makefile
+index 9fa3e589014c..9ed65b7d9f64 100644
+--- a/init/Makefile
++++ b/init/Makefile
+@@ -34,7 +34,7 @@ build-timestamp = $(or $(KBUILD_BUILD_TIMESTAMP), $(build-timestamp-auto))
+ 
+ # Maximum length of UTS_VERSION is 64 chars
+ filechk_uts_version = \
+-	utsver=$$(echo '$(pound)'"$(build-version)" $(smp-flag-y) $(preempt-flag-y) "TKG" "$(build-timestamp)" | cut -b -64); \
++	utsver=$$(echo '$(pound)'"$(build-version)" $(smp-flag-y) $(preempt-flag-y) "CHOUTES" "$(build-timestamp)" | cut -b -64); \
+ 	echo '$(pound)'define UTS_VERSION \""$${utsver}"\"
+ 
+ #
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index 4f6965bf1700..a5d1693c61f2 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -137,8 +137,12 @@ int __weak arch_asym_cpu_priority(int cpu)
+  *
+  * (default: 5 msec, units: microseconds)
+  */
++#ifdef CONFIG_CHOUTES_TUNING
++static unsigned int sysctl_sched_cfs_bandwidth_slice		= 3000UL;
++#else
+ static unsigned int sysctl_sched_cfs_bandwidth_slice		= 5000UL;
+ #endif
++#endif
+ 
+ #ifdef CONFIG_NUMA_BALANCING
+ /* Restrict the NUMA promotion throughput (MB/s) for each target node. */
+diff --git a/kernel/sched/rt.c b/kernel/sched/rt.c
+index d6732da9db3a..ca1cd9503ff7 100644
+--- a/kernel/sched/rt.c
++++ b/kernel/sched/rt.c
+@@ -21,7 +21,11 @@ int sysctl_sched_rt_period = 1000000;
+  * part of the period that we allow rt tasks to run in us.
+  * XanMod default: 0.98s
+  */
++#ifdef CONFIG_CHOUTES_TUNING
+ int sysctl_sched_rt_runtime = 980000;
++#else
++int sysctl_sched_rt_runtime = 1000000;
++#endif
+ 
+ #ifdef CONFIG_SYSCTL
+ static int sysctl_sched_rr_timeslice = (MSEC_PER_SEC * RR_TIMESLICE) / HZ;

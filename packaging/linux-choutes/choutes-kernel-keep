@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# choutes-kernel-keep: keeps the last Choutes Kernel that booted well, so an upgrade can never leave
+# the computer without a bootable Choutes Kernel.
+#
+#   pre     (pacman, before an upgrade)   copy the installed kernel aside if it has booted well
+#   post    (pacman, after an upgrade)    put the copy back as "linux-choutes-previous" and refresh GRUB
+#   remove  (pacman, before a removal)    delete the copy and the previous boot images
+#   confirm (systemd timer, 2 min after boot)  mark the running kernel as good
+#   status                                 show what is kept
+#
+# Files: /var/lib/choutes-kernel/good/<release>   kernels that booted and ran for 2 minutes
+#        /var/lib/choutes-kernel/keep/<release>/  copy of the modules of the kept kernel
+#        /boot/vmlinuz-linux-choutes-previous, /boot/initramfs-linux-choutes-previous.img
+set -euo pipefail
+PKG=linux-choutes
+ROOT="${CHOUTES_ROOT:-}"            # for tests: run against a fake root
+STATE="$ROOT/var/lib/choutes-kernel"
+BOOT="$ROOT/boot"
+MODS="$ROOT/usr/lib/modules"
+CONF="$ROOT/etc/choutes-kernel/keep.conf"
+KEEP_PREVIOUS=yes; UPDATE_GRUB=auto
+[ -r "$CONF" ] && . "$CONF"
+
+log() { echo "choutes-kernel-keep: $*"; }
+
+installed_release() {  # release (uname -r) of the installed linux-choutes, from the pkgbase file
+  local f
+  for f in "$MODS"/*/pkgbase; do
+    [ -f "$f" ] && [ "$(cat "$f")" = "$PKG" ] && { basename "$(dirname "$f")"; return 0; }
+  done
+  return 1
+}
+
+kept_release() { ls -1 "$STATE/keep" 2>/dev/null | head -n 1; }
+
+update_grub() {
+  case "$UPDATE_GRUB" in
+    no) return 0 ;;
+    auto|yes) [ -z "$ROOT" ] && [ -f /boot/grub/grub.cfg ] && command -v grub-mkconfig >/dev/null || return 0 ;;
+  esac
+  log "refreshing /boot/grub/grub.cfg"
+  grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1 || log "grub-mkconfig failed; run it by hand"
+}
+
+cmd_pre() {
+  local old; old="$(installed_release)" || { log "no installed $PKG, nothing to keep"; return 0; }
+  local kept; kept="$(kept_release || true)"
+  if [ -n "$kept" ] && [ ! -e "$STATE/good/$old" ]; then
+    log "$old has not booted yet; keeping the known-good $kept instead"
+    return 0
+  fi
+  if [ -z "$kept" ] && [ ! -e "$STATE/good/$old" ]; then
+    log "note: $old was never confirmed (first upgrade after installing this tool); keeping it anyway"
+  fi
+  [ -f "$MODS/$old/vmlinuz" ] || { log "no $MODS/$old/vmlinuz"; return 0; }
+  log "keeping $old as linux-choutes-previous"
+  mkdir -p "$STATE/keep.new"
+  cp -a --reflink=auto "$MODS/$old" "$STATE/keep.new/$old"
+  # The /boot copy may carry the computer's Secure Boot signature; fall back to the package's copy.
+  if [ -f "$BOOT/vmlinuz-$PKG" ]; then install -Dm644 "$BOOT/vmlinuz-$PKG" "$BOOT/vmlinuz-$PKG-previous.new"
+  else install -Dm644 "$MODS/$old/vmlinuz" "$BOOT/vmlinuz-$PKG-previous.new"; fi
+  [ -f "$BOOT/initramfs-$PKG.img" ] && install -m644 "$BOOT/initramfs-$PKG.img" "$BOOT/initramfs-$PKG-previous.img.new"
+  # Swap in only once the copy is complete, so a full disk never destroys the older copy.
+  if [ -n "$kept" ] && [ "$kept" != "$old" ] && [ -d "$MODS/$kept" ] && [ ! -f "$MODS/$kept/pkgbase" ]; then
+    rm -rf "$MODS/$kept"            # the older kept copy, restored earlier, is replaced now
+  fi
+  rm -rf "$STATE/keep"; mv "$STATE/keep.new" "$STATE/keep"
+  mv -f "$BOOT/vmlinuz-$PKG-previous.new" "$BOOT/vmlinuz-$PKG-previous"
+  [ -f "$BOOT/initramfs-$PKG-previous.img.new" ] && mv -f "$BOOT/initramfs-$PKG-previous.img.new" "$BOOT/initramfs-$PKG-previous.img"
+  return 0
+}
+
+cmd_post() {
+  local kept new; kept="$(kept_release || true)"; new="$(installed_release || true)"
+  [ -n "$kept" ] || return 0
+  if [ "$kept" = "$new" ]; then  # same release reinstalled: the copy is the same kernel
+    return 0
+  fi
+  if [ ! -d "$MODS/$kept/kernel" ]; then
+    log "restoring modules of $kept for linux-choutes-previous"
+    mkdir -p "$MODS/$kept"
+    cp -a --reflink=auto "$STATE/keep/$kept/." "$MODS/$kept/"
+    rm -f "$MODS/$kept/pkgbase"      # not the package's kernel any more; mkinitcpio must ignore it
+    [ -z "$ROOT" ] && depmod "$kept" 2>/dev/null || true
+  fi
+  update_grub
+}
+
+cmd_remove() {
+  local kept; kept="$(kept_release || true)"
+  if [ -n "$kept" ] && [ -d "$MODS/$kept" ] && [ ! -f "$MODS/$kept/pkgbase" ]; then rm -rf "$MODS/$kept"; fi
+  rm -rf "$STATE/keep" "$BOOT/vmlinuz-$PKG-previous" "$BOOT/initramfs-$PKG-previous.img"
+  log "removed linux-choutes-previous"
+  update_grub
+}
+
+cmd_confirm() {
+  local run; run="${CHOUTES_RUNNING:-$(uname -r)}"
+  case "$run" in *-choutes) ;; *) return 0 ;; esac
+  mkdir -p "$STATE/good"
+  touch "$STATE/good/$run"
+  log "$run booted well"
+  local kept; kept="$(kept_release || true)"
+  if [ "$KEEP_PREVIOUS" = "no" ] && [ -n "$kept" ] && [ "$kept" != "$run" ]; then cmd_remove; fi
+  # Forget good marks of kernels that are gone.
+  local g; for g in "$STATE"/good/*; do
+    [ -e "$g" ] || continue
+    [ -d "$MODS/$(basename "$g")" ] || rm -f "$g"
+  done
+}
+
+cmd_status() {
+  echo "installed: $(installed_release || echo none)"
+  echo "kept:      $(kept_release || echo none)"
+  echo "good:      $(ls -1 "$STATE/good" 2>/dev/null | tr '\n' ' ')"
+}
+
+case "${1:-}" in
+  pre) cmd_pre ;; post) cmd_post ;; remove) cmd_remove ;; confirm) cmd_confirm ;; status) cmd_status ;;
+  *) echo "usage: $0 pre|post|remove|confirm|status" >&2; exit 2 ;;
+esac

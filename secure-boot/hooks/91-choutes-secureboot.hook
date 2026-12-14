@@ -1,0 +1,12 @@
+# After mkinitcpio has copied the new kernel to /boot (90-mkinitcpio-install.hook), re-sign it with
+# this computer's key when the user turned that on (choutes-secureboot sign --mode ...).
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/modules/*-choutes/vmlinuz
+
+[Action]
+Description = Signing the Choutes Kernel for Secure Boot...
+When = PostTransaction
+Exec = /usr/bin/choutes-secureboot hook

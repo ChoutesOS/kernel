@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Steven Barrett <steven@liquorix.net>
+Date: Fri, 15 Mar 2024 12:36:51 -0500
+Subject: [PATCH 17/19] ZEN: drm/amdgpu/pm: Allow override of min_power_limit
+ with ignore_min_pcap
+
+Imported from linux-tkg (Frogging-Family) 52d90603103aacbb667a8143576624a8fe9379bf: 0012-misc-additions.patch, part 0005.
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu.h       |  1 +
+ drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c   | 10 ++++++++++
+ drivers/gpu/drm/amd/pm/amdgpu_pm.c        |  3 +++
+ drivers/gpu/drm/amd/pm/swsmu/amdgpu_smu.c | 11 +++++++----
+ 4 files changed, 21 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
+index adbdeaaa8cf7..3eacc30ae866 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
+@@ -158,6 +158,7 @@ struct amdgpu_watchdog_timer {
+ extern int amdgpu_modeset;
+ extern int amdgpu_iommu_perfopt;
+ extern unsigned int amdgpu_vram_limit;
++extern int amdgpu_ignore_min_pcap;
+ extern int amdgpu_vis_vram_limit;
+ extern int amdgpu_gart_size;
+ extern int amdgpu_gtt_size;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+index 328b55d2703b..e7c084d3016b 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+@@ -150,6 +150,7 @@ enum AMDGPU_DEBUG_MASK {
+ };
+ 
+ unsigned int amdgpu_vram_limit = UINT_MAX;
++int amdgpu_ignore_min_pcap = 0; /* do not ignore by default */
+ int amdgpu_vis_vram_limit;
+ int amdgpu_gart_size = -1; /* auto */
+ int amdgpu_gtt_size = -1; /* auto */
+@@ -272,6 +273,15 @@ struct amdgpu_watchdog_timer amdgpu_watchdog_timer = {
+ 	.period = 0x0, /* default to 0x0 (timeout disable) */
+ };
+ 
++/**
++ * DOC: ignore_min_pcap (int)
++ * Ignore the minimum power cap.
++ * Useful on graphics cards where the minimum power cap is very high.
++ * The default is 0 (Do not ignore).
++ */
++MODULE_PARM_DESC(ignore_min_pcap, "Ignore the minimum power cap");
++module_param_named(ignore_min_pcap, amdgpu_ignore_min_pcap, int, 0600);
++
+ /**
+  * DOC: vramlimit (int)
+  * Restrict the total amount of VRAM in MiB for testing.  The default is 0 (Use full VRAM).
+diff --git a/drivers/gpu/drm/amd/pm/amdgpu_pm.c b/drivers/gpu/drm/amd/pm/amdgpu_pm.c
+index c0e677328af5..2fa7a4261765 100644
+--- a/drivers/gpu/drm/amd/pm/amdgpu_pm.c
++++ b/drivers/gpu/drm/amd/pm/amdgpu_pm.c
+@@ -3422,6 +3422,9 @@ static ssize_t amdgpu_hwmon_show_power_cap_min(struct device *dev,
+ 					 struct device_attribute *attr,
+ 					 char *buf)
+ {
++	if (amdgpu_ignore_min_pcap)
++		return sysfs_emit(buf, "%i\n", 0);
++
+ 	return amdgpu_hwmon_show_power_cap_generic(dev, attr, buf, PP_PWR_LIMIT_MIN);
+ }
+ 
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/amdgpu_smu.c b/drivers/gpu/drm/amd/pm/swsmu/amdgpu_smu.c
+index ae050bf1209e..d3d9d2707656 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/amdgpu_smu.c
++++ b/drivers/gpu/drm/amd/pm/swsmu/amdgpu_smu.c
+@@ -3101,9 +3101,12 @@ int smu_get_ppt_limit(void *handle,
+ 			smu->ppt_limits.range[power_source][limit_type].max;
+ 		break;
+ 	case SMU_PPT_LIMIT_MIN:
+-		*limit = smu->od_enabled ?
+-			smu->ppt_limits.range[power_source][limit_type].od_min :
+-			smu->ppt_limits.range[power_source][limit_type].min;
++		if (amdgpu_ignore_min_pcap)
++			*limit = 0;
++		else
++			*limit = smu->od_enabled ?
++				smu->ppt_limits.range[power_source][limit_type].od_min :
++				smu->ppt_limits.range[power_source][limit_type].min;
+ 		break;
+ 	default:
+ 		return -EINVAL;
+@@ -3140,7 +3143,7 @@ static int smu_set_ppt_limit(void *handle, uint32_t limit_type, uint32_t limit)
+ 			return ret;
+ 	}
+ 
+-	if (limit > max_limit || limit < min_limit) {
++	if (limit > max_limit || (limit < min_limit && !amdgpu_ignore_min_pcap)) {
+ 		dev_err(smu->adev->dev,
+ 			"New PPT limit (%d) is out of range [%d,%d]\n",
+ 			limit, min_limit, max_limit);

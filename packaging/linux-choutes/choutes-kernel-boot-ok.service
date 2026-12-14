@@ -1,0 +1,7 @@
+[Unit]
+Description=Mark the running Choutes Kernel as good
+Documentation=file:///usr/share/doc/choutes-kernel/upgrades.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/choutes-kernel/choutes-kernel-keep confirm

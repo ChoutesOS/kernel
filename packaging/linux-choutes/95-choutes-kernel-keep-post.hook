@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = linux-choutes
+
+[Action]
+Description = Restoring the previous Choutes Kernel as a boot entry...
+When = PostTransaction
+Exec = /usr/lib/choutes-kernel/choutes-kernel-keep post

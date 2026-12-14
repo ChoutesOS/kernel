@@ -1,0 +1,62 @@
+name: Choutes Kernel (sign packages, owner only)
+
+# Signs the packages of one finished unsigned build with the Choutes Project package key, for the
+# owner to publish by hand. It runs only when started by hand, only in the protected environment
+# "package-signing" (add required reviewers to it in the repository settings), and it publishes
+# nothing: the signed packages are a workflow artifact kept for 3 days.
+#
+# Needed secrets (environment "package-signing"):
+#   CHOUTES_PKG_GPG_KEY    ASCII-armoured private key of the pacman package key (subkey is enough)
+#   CHOUTES_PKG_GPG_PASS   its passphrase
+# The key lives only in a temporary GNUPGHOME on the runner and is deleted at the end; it is never
+# printed, cached, or put into an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of the 'Choutes Kernel (unsigned build)' workflow to sign"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    environment: package-signing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: choutes-kernel-unsigned
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: in
+      - name: Check the unsigned build
+        run: |
+          cd in && sha256sum -c SHA256SUMS
+          for p in *.pkg.tar.zst; do
+            if tar --zstd -xOf "$p" 2>/dev/null | grep -aq -- '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then echo "private key in $p"; exit 1; fi
+          done
+      - name: Sign
+        env:
+          KEY: ${{ secrets.CHOUTES_PKG_GPG_KEY }}
+          PASS: ${{ secrets.CHOUTES_PKG_GPG_PASS }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
+          trap 'gpgconf --kill all 2>/dev/null; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$KEY" | gpg --batch --quiet --import 2>/dev/null
+          mkdir -p signed; cp in/*.pkg.tar.zst in/SHA256SUMS signed/
+          cd signed
+          for p in *.pkg.tar.zst; do
+            printf '%s' "$PASS" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --detach-sign --no-armor "$p"
+          done
+          for p in *.pkg.tar.zst; do gpg --batch --quiet --verify "$p.sig" "$p"; done
+          sha256sum *.pkg.tar.zst *.sig > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choutes-kernel-signed
+          path: signed/
+          retention-days: 3
+          compression-level: 0

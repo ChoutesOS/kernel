@@ -1,0 +1,9 @@
+[Trigger]
+Type = Package
+Operation = Upgrade
+Target = linux-choutes
+
+[Action]
+Description = Keeping the last good Choutes Kernel bootable...
+When = PreTransaction
+Exec = /usr/lib/choutes-kernel/choutes-kernel-keep pre

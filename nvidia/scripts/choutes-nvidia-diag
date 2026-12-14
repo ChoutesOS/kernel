@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# choutes-nvidia-diag: one report about NVIDIA on the Choutes Kernel, safe to share (no keys, no
+# serial numbers). Usage: choutes-nvidia-diag > nvidia-report.txt
+set -u
+sec() { printf '\n== %s\n' "$1"; }
+sec "Kernel";            uname -r; cat /proc/cmdline | sed -E 's/(cryptdevice|rd.luks.uuid|root)=[^ ]*/\1=<hidden>/g'
+sec "GPUs";              lspci -nnk 2>/dev/null | grep -A3 -Ei 'vga|3d|display' || echo "lspci not installed"
+sec "Driver advice";     command -v nvidia-detect >/dev/null && nvidia-detect || echo "nvidia-detect not installed"
+sec "Packages";          pacman -Q 2>/dev/null | grep -Ei 'nvidia|linux-choutes|dkms' || true
+sec "Loaded modules";    lsmod | grep -Ei '^(nvidia|nouveau)' || echo "no nvidia/nouveau module loaded"
+sec "Module files";      for m in nvidia nvidia_modeset nvidia_drm nvidia_uvm; do printf '%-16s %s\n' "$m" "$(modinfo -F filename "$m" 2>/dev/null || echo missing)"; done
+sec "Module signatures"; for m in nvidia nvidia_drm; do printf '%-16s signer=%s\n' "$m" "$(modinfo -F signer "$m" 2>/dev/null || echo none)"; done
+sec "Secure Boot";       (mokutil --sb-state 2>/dev/null || bootctl status 2>/dev/null | grep -i 'secure boot') || echo unknown
+                         cat /sys/kernel/security/lockdown 2>/dev/null || true
+                         printf 'module.sig_enforce=%s\n' "$(cat /sys/module/module/parameters/sig_enforce 2>/dev/null || echo ?)"
+sec "nvidia_drm";        for p in modeset fbdev; do printf '%s=%s\n' "$p" "$(cat /sys/module/nvidia_drm/parameters/$p 2>/dev/null || echo -)"; done
+sec "Initramfs";         grep -E '^(MODULES|HOOKS)=' /etc/mkinitcpio.conf 2>/dev/null
+sec "nouveau blacklist"; grep -rhs nouveau /etc/modprobe.d /usr/lib/modprobe.d || echo none
+sec "Kernel log";        journalctl -k -b --no-pager 2>/dev/null | grep -Ei 'nvidia|nouveau|NVRM|module verification|Lockdown' | tail -n 60
+sec "nvidia-smi";        command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,driver_version,pstate,temperature.gpu --format=csv || echo "nvidia-smi not available"

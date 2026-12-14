@@ -1,0 +1,58 @@
+From: CachyOS <https://github.com/CachyOS/linux>
+Subject: [PATCH] CachyOS 7.3 topic 'amd-iommu' for Linux 7.3.8
+
+Imported unchanged from CachyOS/linux tag cachyos-7.3.8-1
+(commit 6cbeb8c5e34e49a3b4c59e9c9e80cc45d7e0d5a7), topic branch 7.3/amd-iommu
+(head cf18d488df9d784e0fd88d103cc715dcd7c74607): the difference between
+v7.3.8 and that tag for the files of this topic.
+License: GPL-2.0-only, as the Linux kernel. Authors: see the CachyOS/linux history.
+---
+ 2 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/iommu/amd/amd_iommu.h b/drivers/iommu/amd/amd_iommu.h
+index 71113e860859..93845b3c3fbf 100644
+--- a/drivers/iommu/amd/amd_iommu.h
++++ b/drivers/iommu/amd/amd_iommu.h
+@@ -48,6 +48,9 @@ extern u8 amd_iommu_hpt_vasize;
+ extern unsigned long amd_iommu_pgsize_bitmap;
+ extern bool amd_iommu_hatdis;
+ 
++int amd_iommu_perfopt_clear(struct amd_iommu *iommu);
++int amd_iommu_perfopt_restore(struct amd_iommu *iommu);
++
+ /* Protection domain ops */
+ void amd_iommu_init_identity_domain(void);
+ struct protection_domain *protection_domain_alloc(void);
+diff --git a/include/linux/amd-iommu.h b/include/linux/amd-iommu.h
+index edcee9f5335a..104817e8d897 100644
+--- a/include/linux/amd-iommu.h
++++ b/include/linux/amd-iommu.h
+@@ -11,11 +11,11 @@
+ #include <linux/types.h>
+ 
+ struct amd_iommu;
++struct pci_dev;
+ 
+ #ifdef CONFIG_AMD_IOMMU
+ 
+ struct task_struct;
+-struct pci_dev;
+ 
+ extern void amd_iommu_detect(void);
+ 
+@@ -76,4 +76,15 @@ static inline int amd_iommu_snp_disable(void) { return 0; }
+ static inline bool amd_iommu_sev_tio_supported(void) { return false; }
+ #endif
+ 
++#ifdef CONFIG_AMD_IOMMU
++int amd_iommu_enable_perfopt(struct pci_dev *pdev);
++void amd_iommu_disable_perfopt(struct pci_dev *pdev);
++#else
++static inline int amd_iommu_enable_perfopt(struct pci_dev *pdev)
++{
++	return 0;
++}
++static inline void amd_iommu_disable_perfopt(struct pci_dev *pdev) { }
++#endif
++
+ #endif /* _ASM_X86_AMD_IOMMU_H */

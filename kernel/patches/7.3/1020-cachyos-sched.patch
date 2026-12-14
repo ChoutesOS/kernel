@@ -1,0 +1,117 @@
+From: CachyOS <https://github.com/CachyOS/linux>
+Subject: [PATCH] CachyOS 7.3 topic 'sched' for Linux 7.3.8
+
+Imported unchanged from CachyOS/linux tag cachyos-7.3.8-1
+(commit 6cbeb8c5e34e49a3b4c59e9c9e80cc45d7e0d5a7), topic branch 7.3/sched
+(head 1d1df75336dcf45998d32593c965b978f8dcacfd): the difference between
+v7.3.8 and that tag for the files of this topic.
+License: GPL-2.0-only, as the Linux kernel. Authors: see the CachyOS/linux history.
+---
+ 1 file changed, 34 insertions(+), 14 deletions(-)
+
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index 2c9dd314771e..4f6965bf1700 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -82,10 +82,19 @@ unsigned int sysctl_sched_tunable_scaling = SCHED_TUNABLESCALING_LOG;
+  *
+  * (default: 0.70 msec * (1 + ilog(ncpus)), units: nanoseconds)
+  */
++#ifdef CONFIG_CACHY
++unsigned int sysctl_sched_base_slice			= 400000ULL;
++static unsigned int normalized_sysctl_sched_base_slice	= 400000ULL;
++#else
+ unsigned int sysctl_sched_base_slice			= 700000ULL;
+ static unsigned int normalized_sysctl_sched_base_slice	= 700000ULL;
++#endif /* CONFIG_CACHY */
+ 
++#ifdef CONFIG_CACHY
++__read_mostly unsigned int sysctl_sched_migration_cost	= 400000UL;
++#else
+ __read_mostly unsigned int sysctl_sched_migration_cost	= 500000UL;
++#endif
+ 
+ static int __init setup_sched_thermal_decay_shift(char *str)
+ {
+@@ -822,12 +831,6 @@ static u64 ineligible_vruntime(struct cfs_rq *cfs_rq)
+ 	if (curr && !curr->on_rq)
+ 		curr = NULL;
+ 
+-	/*
+-	 * This is called from set_next_task_fair(.first=true) /
+-	 * set_protect_slice() so curr had better be set and on_rq.
+-	 */
+-	WARN_ON_ONCE(!curr);
+-
+ 	if (weight) {
+ 		s64 runtime = cfs_rq->sum_w_vruntime;
+ 
+@@ -1139,10 +1142,9 @@ static inline void set_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity
+ 
+ 	/* If there are shorter slices than se's one */
+ 	if (slice != se->slice) {
++		vprot = min_vruntime(vprot, se->vruntime + calc_delta_fair(slice, se));
+ 		if (sched_feat(PREEMPT_SHORT))
+ 			vprot = min_vruntime(vprot, ineligible_vruntime(cfs_rq));
+-		else
+-			vprot = min_vruntime(vprot, se->vruntime + calc_delta_fair(slice, se));
+ 	}
+ 
+ 	se->vprot = vprot;
+@@ -1150,10 +1152,19 @@ static inline void set_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity
+ 
+ static inline void update_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
+-	u64 slice = cfs_rq_min_slice(cfs_rq);
+ 	u64 vruntime = min_vruntime(se->vruntime, avg_vruntime(cfs_rq));
++	u64 slice = normalized_sysctl_sched_base_slice;
++	u64 vprot;
++
++	if (sched_feat(RUN_TO_PARITY))
++		slice = cfs_rq_min_slice(cfs_rq);
+ 
+-	se->vprot = min_vruntime(se->vprot, vruntime + calc_delta_fair(slice, se));
++	vprot = min_vruntime(se->vprot, vruntime + calc_delta_fair(slice, se));
++
++	if (sched_feat(PREEMPT_SHORT) && slice != se->slice)
++		vprot = min_vruntime(vprot, ineligible_vruntime(cfs_rq));
++
++	se->vprot = vprot;
+ }
+ 
+ static inline bool protect_slice(struct sched_entity *se)
+@@ -10085,8 +10096,14 @@ static inline bool set_preempt_buddy(struct cfs_rq *cfs_rq, struct sched_entity
+ 
+ static inline bool set_short_buddy(struct cfs_rq *cfs_rq, struct sched_entity *pse)
+ {
+-	if (cfs_rq->next && cfs_rq->next->slice < pse->slice)
+-		return false;
++	if (cfs_rq->next) {
++		if (cfs_rq->next->slice < pse->slice)
++			return false;
++
++		if (cfs_rq->next->slice == pse->slice &&
++		    entity_before(cfs_rq->next, pse))
++			return false;
++	}
+ 
+ 	set_next_buddy(cfs_rq, pse);
+ 	return true;
+@@ -13835,12 +13852,15 @@ static int sched_balance_rq(int this_cpu, struct rq *this_rq,
+ 		 * still unbalanced. ld_moved simply stays zero, so it is
+ 		 * correctly treated as an imbalance.
+ 		 */
+-		env.loop_max  = min(sysctl_sched_nr_migrate, busiest->nr_running);
+-
+ more_balance:
+ 		rq_lock_irqsave(busiest, &rf);
+ 		update_rq_clock(busiest);
+ 
++		if (!env.loop_max)
++			env.loop_max  = min(sysctl_sched_nr_migrate, busiest->cfs.h_nr_queued);
++		else
++			env.loop_max  = min(env.loop_max, busiest->cfs.h_nr_queued);
++
+ 		/*
+ 		 * cur_ld_moved - load moved in current iteration
+ 		 * ld_moved     - cumulative load moved across iterations

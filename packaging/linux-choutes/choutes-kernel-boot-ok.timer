@@ -1,0 +1,9 @@
+[Unit]
+Description=Mark the running Choutes Kernel as good after 2 minutes of uptime
+
+[Timer]
+OnBootSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

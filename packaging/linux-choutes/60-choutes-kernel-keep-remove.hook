@@ -1,0 +1,9 @@
+[Trigger]
+Type = Package
+Operation = Remove
+Target = linux-choutes
+
+[Action]
+Description = Removing the previous Choutes Kernel...
+When = PreTransaction
+Exec = /usr/lib/choutes-kernel/choutes-kernel-keep remove

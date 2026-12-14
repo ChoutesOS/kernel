@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Called by 90-choutes-nvidia-initramfs.hook. Regenerates the linux-choutes initramfs only when
+# mkinitcpio is set up to include NVIDIA modules (MODULES=(... nvidia ...)).
+set -u
+conf=/etc/mkinitcpio.conf
+grep -qsE '^MODULES=.*\bnvidia' "$conf" /etc/mkinitcpio.conf.d/*.conf 2>/dev/null || exit 0
+[ -f /etc/mkinitcpio.d/linux-choutes.preset ] || exit 0
+mkinitcpio -p linux-choutes

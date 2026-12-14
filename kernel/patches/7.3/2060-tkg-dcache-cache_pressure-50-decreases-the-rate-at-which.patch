@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alexandre Frade <admfrade@gmail.com>
+Date: Mon, 29 Jan 2018 16:59:22 +0000
+Subject: [PATCH 06/19] dcache: cache_pressure = 50 decreases the rate at which
+ VFS caches are reclaimed
+
+Signed-off-by: Alexandre Frade <admfrade@gmail.com>
+
+Imported from linux-tkg (Frogging-Family) 52d90603103aacbb667a8143576624a8fe9379bf: 0003-glitched-base.patch, part 0002.
+---
+ fs/dcache.c       | 2 +-
+ kernel/sched/rt.c | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/fs/dcache.c b/fs/dcache.c
+index 456abd41a104..0450fa252467 100644
+--- a/fs/dcache.c
++++ b/fs/dcache.c
+@@ -75,7 +75,7 @@
+  * If no ancestor relationship:
+  * arbitrary, since it's serialized on rename_lock
+  */
+-static int sysctl_vfs_cache_pressure __read_mostly = 100;
++static int sysctl_vfs_cache_pressure __read_mostly = 50;
+ static int sysctl_vfs_cache_pressure_denom __read_mostly = 100;
+ 
+ unsigned long vfs_pressure_ratio(unsigned long val)
+diff --git a/kernel/sched/rt.c b/kernel/sched/rt.c
+index 1535046a23ff..d6732da9db3a 100644
+--- a/kernel/sched/rt.c
++++ b/kernel/sched/rt.c
+@@ -19,9 +19,9 @@ int sysctl_sched_rt_period = 1000000;
+ 
+ /*
+  * part of the period that we allow rt tasks to run in us.
+- * default: 1s
++ * XanMod default: 0.98s
+  */
+-int sysctl_sched_rt_runtime = 1000000;
++int sysctl_sched_rt_runtime = 980000;
+ 
+ #ifdef CONFIG_SYSCTL
+ static int sysctl_sched_rr_timeslice = (MSEC_PER_SEC * RR_TIMESLICE) / HZ;
