@@ -72,7 +72,9 @@ cmd_pre() {
 
 cmd_post() {
   local kept new; kept="$(kept_release || true)"; new="$(installed_release || true)"
-  [ -n "$kept" ] || return 0
+  # First install, also when linux-choutes replaces an earlier ChoutesOS kernel: the boot menu
+  # must list linux-choutes and drop the kernel that was removed.
+  [ -n "$kept" ] || { update_grub; return 0; }
   if [ "$kept" = "$new" ]; then  # same release reinstalled: the copy is the same kernel
     return 0
   fi

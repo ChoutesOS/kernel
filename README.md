@@ -12,7 +12,7 @@ status is in [`integration-manifest/MANIFEST.md`](integration-manifest/MANIFEST.
 | | |
 |---|---|
 | Packages | `linux-choutes`, `linux-choutes-headers`, `choutes-kernel-tools`; NVIDIA: `linux-choutes-nvidia-620xx-open-tkg`, `linux-choutes-nvidia-580xx-tkg` |
-| Release | `7.3.8-1-choutes` |
+| Release | `7.3.8-2-choutes` |
 | Processors | every x86-64 processor Linux 7.3 supports (`-march=x86-64 -mtune=generic`), with faster code chosen at boot by CPU features ([docs/cpu-support.md](docs/cpu-support.md)) |
 | Scheduler | EEVDF with CachyOS tuning + sched_ext ([docs/scheduler.md](docs/scheduler.md)) |
 | Gaming and desktop | 1000 Hz, full preemption (dynamic), NTsync, Fsync/futex2, BBRv3, THP, MGLRU, Clang -O3, CachyOS fixes for AMD/Intel/NVIDIA, HDMI, sound, zram |

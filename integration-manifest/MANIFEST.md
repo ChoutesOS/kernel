@@ -1,4 +1,4 @@
-# Choutes Kernel integration manifest (linux-choutes 7.3.8-1)
+# Choutes Kernel integration manifest (linux-choutes 7.3.8-2)
 
 Every component of linux-tkg, linux-cachyos and nvidia-all that applies to Linux 7.3, with what
 Choutes Kernel did with it. Pins are in `upstream/UPSTREAM.lock`. Status words:

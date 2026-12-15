@@ -24,13 +24,13 @@
 
 pkgbase=linux-choutes
 pkgver=7.3.8
-pkgrel=1
+pkgrel=2
 _major=7.3
 _srcname=linux-${pkgver}
 _kernver="${pkgver}-${pkgrel}"
 pkgdesc='Choutes Kernel: one generic x86-64 kernel tuned for gaming and the desktop (EEVDF, sched_ext, CachyOS + linux-tkg)'
 arch=('x86_64')
-url="https://github.com/ChoutesOS/choutesos-kernel"
+url="https://github.com/ChoutesOS/kernel"
 license=('GPL-2.0-only')
 options=('!strip' '!debug' '!lto')
 makedepends=(bc binutils cpio gettext glibc libelf libgcc openssl 'pahole>=1:1.28' perl python
@@ -111,6 +111,9 @@ _package() {
               'scx-scheds: sched_ext schedulers (scx_lavd, scx_bpfland, ...) loadable at run time'
               'choutes-kernel-tools: Secure Boot signing (choutes-secureboot), nvidia-detect')
   provides=(WIREGUARD-MODULE KSMBD-MODULE NTSYNC-MODULE ADIOS-MODULE)
+  # The one kernel of ChoutesOS: computers with the earlier ChoutesOS kernels move to it on update.
+  replaces=(linux-choutesproject linux-choutesproject-lts)
+  conflicts=(linux-choutesproject linux-choutesproject-lts)
   backup=(etc/choutes-kernel/keep.conf)
 
   cd "$_srcname"
@@ -142,6 +145,8 @@ _package-headers() {
   pkgdesc="Headers and scripts for building modules (DKMS) for the Choutes Kernel"
   depends=(binutils glibc libelf libgcc openssl 'pahole>=1:1.28' xxhash zlib zstd clang llvm lld "$pkgbase")
   provides=(LINUX-HEADERS)
+  replaces=(linux-choutesproject-headers linux-choutesproject-lts-headers)
+  conflicts=(linux-choutesproject-headers linux-choutesproject-lts-headers)
 
   cd "$_srcname"
   local builddir="$pkgdir/usr/lib/modules/$(<version)/build"

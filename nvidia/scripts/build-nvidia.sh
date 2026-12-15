@@ -66,6 +66,12 @@ CFG
   # The module package needs exactly this kernel release.
   grep -q 'depends=("${_kernel_pkgname}" "${_branchname}-utils-tkg=${pkgver}")' "$W/PKGBUILD"
   sed -i "s|depends=(\"\${_kernel_pkgname}\" \"\${_branchname}-utils-tkg=\${pkgver}\")|depends=(\"\${_kernel_pkgname}=$KVER\" \"\${_branchname}-utils-tkg=\${pkgver}\")|" "$W/PKGBUILD"
+  # Release 305: the module packages replace those of the earlier ChoutesOS kernels, so that
+  # computers that had them move to linux-choutes with their NVIDIA driver on update.
+  grep -qx 'pkgrel="${_pkgrel}"' "$W/PKGBUILD"
+  sed -i 's|^pkgrel="${_pkgrel}"$|pkgrel=305|' "$W/PKGBUILD"
+  [ "$(grep -c '^    _nv_install "${_kernel}"$' "$W/PKGBUILD")" = 1 ]
+  sed -i '/^    _nv_install "${_kernel}"$/i\    replaces=("linux-choutesproject-${__branchname}-tkg" "linux-choutesproject-lts-${__branchname}-tkg")\n    conflicts+=("linux-choutesproject-${__branchname}-tkg" "linux-choutesproject-lts-${__branchname}-tkg")' "$W/PKGBUILD"
   dest="$W/pkgs"; mkdir -p "$dest"
   rc=0; (cd "$W" && PKGDEST="$dest" makepkg -s --noconfirm --nosign </dev/null) || rc=$?
   [ -d "$W/logs" ] && tar -C "$W/logs" -czf "$OUT/nvidia-logs/nvidia-$series.tar.gz" .
