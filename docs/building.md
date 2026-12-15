@@ -4,8 +4,8 @@
 ```
 sudo pacman -S --needed base-devel bc cpio gettext git libelf pahole perl python tar xz zstd \
   clang lld llvm rust rust-src rust-bindgen
-git clone -b choutes-kernel https://github.com/ChoutesOS/choutesos-kernel
-cd choutesos-kernel
+git clone https://github.com/ChoutesOS/kernel
+cd kernel
 gpg --locate-keys torvalds@kernel.org gregkh@kernel.org
 makepkg -s
 ```
