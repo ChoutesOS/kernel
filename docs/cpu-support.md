@@ -21,6 +21,6 @@ Checked in this build:
   (x86-64-v2), `Haswell-noTSX` (x86-64-v3) and `max` (everything QEMU's software CPU emulates,
   up to AVX2; it has no AVX-512): `kernel/tests/qemu-test.sh`. AVX-512 machines were not tested.
 
-Why not x86-64-v3? The old ChoutesOS "Modern" kernel used v3, which cannot boot on CPUs without
+Why not x86-64-v3? A v3 kernel cannot boot on CPUs without
 AVX2 (for example many Pentium/Celeron chips up to 2020 and CPUs before Haswell). One kernel for
 every computer means v1.
