@@ -112,8 +112,9 @@ _package() {
               'choutes-kernel-tools: Secure Boot signing (choutes-secureboot), nvidia-detect')
   provides=(WIREGUARD-MODULE KSMBD-MODULE NTSYNC-MODULE ADIOS-MODULE)
   # The one kernel of ChoutesOS: computers with the earlier ChoutesOS kernels move to it on update.
+  # No conflicts: the ChoutesOS update can install it next to an earlier kernel, check that it is
+  # complete, and only then remove the earlier one.
   replaces=(linux-choutesproject linux-choutesproject-lts)
-  conflicts=(linux-choutesproject linux-choutesproject-lts)
   backup=(etc/choutes-kernel/keep.conf)
 
   cd "$_srcname"
@@ -146,7 +147,6 @@ _package-headers() {
   depends=(binutils glibc libelf libgcc openssl 'pahole>=1:1.28' xxhash zlib zstd clang llvm lld "$pkgbase")
   provides=(LINUX-HEADERS)
   replaces=(linux-choutesproject-headers linux-choutesproject-lts-headers)
-  conflicts=(linux-choutesproject-headers linux-choutesproject-lts-headers)
 
   cd "$_srcname"
   local builddir="$pkgdir/usr/lib/modules/$(<version)/build"
