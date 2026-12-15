@@ -5,9 +5,13 @@
 SNAPSHOT="$(cat "$ROOT/SNAPSHOT")"
 echo "Server = https://archive.archlinux.org/repos/$SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
 sed -i 's/^#\?ParallelDownloads.*/ParallelDownloads = 5/' /etc/pacman.conf
+# The archive is slow when many CI jobs start at once: no low-speed timeout, and up to five tries
+# (every package is still checked against its signature).
+grep -q '^DisableDownloadTimeout' /etc/pacman.conf || sed -i '/^\[options\]/a DisableDownloadTimeout' /etc/pacman.conf
+retry() { local n; for n in 1 2 3 4 5; do "$@" && return 0; echo "try $n failed: $*" >&2; sleep $((n * 20)); done; return 1; }
 pacman-key --init >/dev/null; pacman-key --populate archlinux >/dev/null
-pacman -Syyuu --noconfirm --needed archlinux-keyring >/dev/null
-pacman -S --noconfirm --needed base-devel git sudo bc cpio gettext libelf pahole perl python tar xxhash xz zstd \
+retry pacman -Syyuu --noconfirm --needed archlinux-keyring >/dev/null
+retry pacman -S --noconfirm --needed base-devel git sudo bc cpio gettext libelf pahole perl python tar xxhash xz zstd \
   openssl clang llvm lld rust rust-bindgen rust-src libarchive curl kmod gnupg ccache \
   qemu-system-x86 busybox lz4 lzop bzip2 >/dev/null
 id builder >/dev/null 2>&1 || useradd -m builder
