@@ -3,7 +3,15 @@
 # Pins pacman to the Arch archive day in SNAPSHOT (so every CI job gets the very same compiler),
 # installs the build tools and makes the unprivileged user "builder" that runs makepkg.
 SNAPSHOT="$(cat "$ROOT/SNAPSHOT")"
-echo "Server = https://archive.archlinux.org/repos/$SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+# The same archive day from the Arch Linux Archive and its official mirrors: when one server drops
+# a connection, pacman takes the file from the next one. Every package is checked against its
+# signature, whichever server sent it.
+{
+  echo "Server = https://archive.archlinux.org/repos/$SNAPSHOT/\$repo/os/\$arch"
+  echo "Server = https://europe.archive.pkgbuild.com/repos/$SNAPSHOT/\$repo/os/\$arch"
+  echo "Server = https://america.archive.pkgbuild.com/repos/$SNAPSHOT/\$repo/os/\$arch"
+  echo "Server = https://asia.archive.pkgbuild.com/repos/$SNAPSHOT/\$repo/os/\$arch"
+} > /etc/pacman.d/mirrorlist
 sed -i 's/^#\?ParallelDownloads.*/ParallelDownloads = 5/' /etc/pacman.conf
 # The archive is slow when many CI jobs start at once: no low-speed timeout, and up to five tries
 # (every package is still checked against its signature).
