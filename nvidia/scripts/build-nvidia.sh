@@ -73,7 +73,14 @@ CFG
   [ "$(grep -c '^    _nv_install "${_kernel}"$' "$W/PKGBUILD")" = 1 ]
   sed -i '/^    _nv_install "${_kernel}"$/i\    replaces=("linux-choutesproject-${__branchname}-tkg" "linux-choutesproject-lts-${__branchname}-tkg")' "$W/PKGBUILD"
   dest="$W/pkgs"; mkdir -p "$dest"
-  rc=0; (cd "$W" && PKGDEST="$dest" makepkg -s --noconfirm --nosign </dev/null) || rc=$?
+  # makepkg -s downloads the build tools of nvidia-all from the Arch archive, which drops
+  # connections when it is busy. Exit code 8 means only that this download failed (nothing was
+  # built yet), so it is tried again, up to five times.
+  for try in 1 2 3 4 5; do
+    rc=0; (cd "$W" && PKGDEST="$dest" makepkg -s --noconfirm --nosign </dev/null) || rc=$?
+    [ "$rc" = 8 ] && [ "$try" -lt 5 ] || break
+    echo "the build tools could not be downloaded (try $try), trying again" >&2; sleep $((try * 30))
+  done
   [ -d "$W/logs" ] && tar -C "$W/logs" -czf "$OUT/nvidia-logs/nvidia-$series.tar.gz" .
   [ "$rc" = 0 ] || { echo "NVIDIA $version could not be built for $PKGBASE" >&2; exit 1; }
   # Each Choutes user patch must have been applied to the kernel modules of this kernel.
